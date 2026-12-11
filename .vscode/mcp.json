@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "servicenow-context-lake": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--use-system-ca",
+        "${workspaceFolder}/mcp-server/server.js"
+      ],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}
