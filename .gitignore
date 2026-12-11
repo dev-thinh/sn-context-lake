@@ -1,0 +1,4 @@
+node_modules/
+.env
+context-lake/raw/
+context-lake/backups/
