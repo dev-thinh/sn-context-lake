@@ -1,0 +1,863 @@
+{
+  "meta": {
+    "table": "incident",
+    "scanned_at": "2026-12-11T10:32:12.969Z",
+    "total_rules": 39
+  },
+  "rules": [
+    {
+      "sys_id": "85946b1b5f221000b12e3572f2b47719",
+      "name": "Copy State to Incident State",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update",
+        "delete"
+      ],
+      "filter_condition": "stateVALCHANGES^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2014-02-24 20:25:28"
+    },
+    {
+      "sys_id": "d9cb51ff775e7010c05d885d9f5a993f",
+      "name": "Copy Incident State to State",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update",
+        "delete"
+      ],
+      "filter_condition": "",
+      "condition": "current.incident_state.changes() && current.state == previous.state",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 3,
+      "sys_updated_on": "2021-09-21 16:59:15"
+    },
+    {
+      "sys_id": "933d181753433010b569ddeeff7b129d",
+      "name": "Set WorkNote as created from Interaction",
+      "table": "incident",
+      "when": "before_display",
+      "order": 10,
+      "actions": [],
+      "filter_condition": "",
+      "condition": "current.isNewRecord() && JSUtil.notNil(gs.getSession().getClientData('parent_interaction')) ",
+      "description": "",
+      "touched_fields": [
+        "work_notes"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 8,
+      "sys_updated_on": "2022-08-10 13:51:47"
+    },
+    {
+      "sys_id": "d56b5d71c0a80164019d0e0be2cf784f",
+      "name": "incident events",
+      "table": "incident",
+      "when": "after",
+      "order": 50,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "active",
+        "assigned_to",
+        "assignment_group",
+        "comments",
+        "escalation",
+        "incident_state",
+        "priority",
+        "severity"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 50,
+      "sys_updated_on": "2020-08-11 06:50:11"
+    },
+    {
+      "sys_id": "c778e740b7713300f9519c75de11a99f",
+      "name": "Derive State value from Parent Incident",
+      "table": "incident",
+      "when": "before",
+      "order": 90,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "current.parent_incident.changes() && !current.parent_incident.nil() && (!GlidePluginManager.isActive('com.sn_ot_inc_mgmt') || new TableUtils('sn_ot_incident').getAllExtensions().indexOf(current.getTableName()) < 0) ",
+      "description": "",
+      "touched_fields": [
+        "close_code",
+        "close_notes",
+        "comments",
+        "hold_reason",
+        "incident_state",
+        "isValidField",
+        "parent_incident",
+        "state"
+      ],
+      "written_fields": [
+        "close_code",
+        "close_notes",
+        "comments",
+        "hold_reason",
+        "incident_state",
+        "state"
+      ],
+      "has_current_update": false,
+      "script_lines": 47,
+      "sys_updated_on": "2025-03-06 21:43:43"
+    },
+    {
+      "sys_id": "162581e087133200b4ae6c5837cb0b1a",
+      "name": "Incident State Change to In Progress",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "commentsVALCHANGES^state=3^hold_reason=1^caller_idDYNAMIC90d1921e5f510100a9ad2572f2b477fe^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 3,
+      "sys_updated_on": "2026-11-19 04:41:29"
+    },
+    {
+      "sys_id": "205f4e07531101108d07ddeeff7b12c9",
+      "name": "VIP scratchpad",
+      "table": "incident",
+      "when": "before_display",
+      "order": 100,
+      "actions": [],
+      "filter_condition": "",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "assigned_to"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 7,
+      "sys_updated_on": "2022-01-31 17:10:42"
+    },
+    {
+      "sys_id": "245748ecc61122aa016c02dffbff7464",
+      "name": "Incident Create Knowledge",
+      "table": "incident",
+      "when": "after",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "(current.incident_state.changesTo(IncidentState.CLOSED) && current.knowledge == true) && (!pm.isActive('com.snc.incident.knowledge'))",
+      "description": "",
+      "touched_fields": [
+        "comments",
+        "number",
+        "short_description",
+        "sys_domain",
+        "sys_id"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 30,
+      "sys_updated_on": "2024-03-13 13:24:38"
+    },
+    {
+      "sys_id": "2bc2f9b1c0a801640199f9eb0067326e",
+      "name": "incident query",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "query"
+      ],
+      "filter_condition": "",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "addQuery"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 21,
+      "sys_updated_on": "2024-06-13 17:45:36"
+    },
+    {
+      "sys_id": "31ad04925d3b5e10f8773b0d8aa29cd7",
+      "name": "Add info messages for incident closure",
+      "table": "incident",
+      "when": "after",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "incident_stateCHANGESTO6^ORincident_stateCHANGESTO7^ORincident_stateCHANGESTO8^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "child_incidents",
+        "close_notes",
+        "incident_state",
+        "parent_incident",
+        "universal_request"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 26,
+      "sys_updated_on": "2025-03-03 08:53:07"
+    },
+    {
+      "sys_id": "455dd6d1c3330200b6dcdfdc64d3ae00",
+      "name": "Load incident models into scratchpad",
+      "table": "incident",
+      "when": "before_display",
+      "order": 100,
+      "actions": [],
+      "filter_condition": "",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 4,
+      "sys_updated_on": "2015-11-26 14:52:14"
+    },
+    {
+      "sys_id": "4a9c2683933302102316f04e648918d5",
+      "name": "Close interaction from incident",
+      "table": "incident",
+      "when": "after",
+      "order": 100,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "stateCHANGESTO6^EQ",
+      "condition": "gs.getProperty('sn_sow_inc.autoclose_origin.interaction','false')=='true' && current.origin_table=='interaction'",
+      "description": "",
+      "touched_fields": [
+        "origin_id"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 15,
+      "sys_updated_on": "2024-09-26 05:53:14"
+    },
+    {
+      "sys_id": "51c4e266c611228500ae2d6661f276de",
+      "name": "Company Projection",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "caller_idISNOTEMPTY^companyISEMPTY^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2014-02-24 19:29:18"
+    },
+    {
+      "sys_id": "6a2e9d1453e80010833addeeff7b124f",
+      "name": "Abort changes on group",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "assigned_toISNOTEMPTY^assignment_groupVALCHANGES^assignment_groupISNOTEMPTY^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "assigned_to",
+        "assignment_group"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 17,
+      "sys_updated_on": "2019-10-14 15:25:27"
+    },
+    {
+      "sys_id": "6a70ed220a0a0b7600f0798374e09cfa",
+      "name": "Change state on closed Insert",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert"
+      ],
+      "filter_condition": "incident_state=7^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2015-11-13 11:06:20"
+    },
+    {
+      "sys_id": "73f2cafc0a00070463efac143fb0a13c",
+      "name": "Prevent Recursion of Parent Incident",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "parent_incident"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 6,
+      "sys_updated_on": "2011-08-25 16:41:08"
+    },
+    {
+      "sys_id": "74dc2340533230108b91ddeeff7b1230",
+      "name": "Check if Known error article required",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "stateVALCHANGES^ORclose_codeVALCHANGES^close_code=Known error^state=6^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [
+        "sys_id"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 12,
+      "sys_updated_on": "2026-06-10 20:03:22"
+    },
+    {
+      "sys_id": "7fe3bd18b73302100c98e3fdde11a99e",
+      "name": "Set assignment from Interaction",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert"
+      ],
+      "filter_condition": "origin_table=interaction^assigned_toISEMPTY^EQ",
+      "condition": "!current.origin_id.nil()",
+      "description": "",
+      "touched_fields": [
+        "assigned_to",
+        "origin_id"
+      ],
+      "written_fields": [
+        "assigned_to"
+      ],
+      "has_current_update": false,
+      "script_lines": 6,
+      "sys_updated_on": "2024-08-01 18:32:52"
+    },
+    {
+      "sys_id": "82d38a27f31403100c43346b62968c0d",
+      "name": "Auto state change from On-Hold",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "state=3^hold_reason=1^commentsVALCHANGES^EQ",
+      "condition": "gs.getUserID() == current.caller_id.toString()",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 3,
+      "sys_updated_on": "2026-04-23 06:07:41"
+    },
+    {
+      "sys_id": "8e8cab430a0a3c7401c47494518a481a",
+      "name": "Update Problem Incident Count",
+      "table": "incident",
+      "when": "after",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update",
+        "delete"
+      ],
+      "filter_condition": "",
+      "condition": "current.problem_id.changes() || current.operation() == 'delete'",
+      "description": "",
+      "touched_fields": [
+        "problem_id"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 30,
+      "sys_updated_on": "2011-11-02 21:15:18"
+    },
+    {
+      "sys_id": "96061c55677032004792adab9485efe1",
+      "name": "Clear Resolve fields",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "new Incident(current).hasReopened();",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2017-09-18 10:31:59"
+    },
+    {
+      "sys_id": "b3f84bb7e0623210f877971354a614d4",
+      "name": "Prevent Incident closure non ITIL admin",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "stateCHANGESTO7^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 6,
+      "sys_updated_on": "2026-03-16 13:53:45"
+    },
+    {
+      "sys_id": "bf3f8917c0a8016400a867dc0794e8ad",
+      "name": "mark_closed",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "current.incident_state == IncidentState.CLOSED || current.incident_state == IncidentState.CANCELED",
+      "description": "",
+      "touched_fields": [
+        "active",
+        "business_duration",
+        "business_stc",
+        "calendar_duration",
+        "calendar_stc",
+        "closed_at",
+        "closed_by",
+        "isValidField",
+        "opened_at"
+      ],
+      "written_fields": [
+        "active",
+        "business_duration",
+        "business_stc",
+        "calendar_duration",
+        "calendar_stc",
+        "closed_at",
+        "closed_by"
+      ],
+      "has_current_update": false,
+      "script_lines": 26,
+      "sys_updated_on": "2015-11-17 20:41:05"
+    },
+    {
+      "sys_id": "d36040b7871b030055c9d61e36cb0b78",
+      "name": "Cascade closure of Incident Tasks",
+      "table": "incident",
+      "when": "after",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "stateCHANGESTO7^ORstateCHANGESTO8^EQ",
+      "condition": "gs.getProperty(\"com.snc.incident.incident_task.closure\") == \"true\" && (!GlidePluginManager.isActive('com.sn_ot_inc_mgmt') || new TableUtils('sn_ot_incident').getAllExtensions().indexOf(current.getTableName()) < 0) ",
+      "description": "",
+      "touched_fields": [
+        "state",
+        "sys_id"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 37,
+      "sys_updated_on": "2024-10-28 13:12:14"
+    },
+    {
+      "sys_id": "d3b21f640a0a3c7400f6acab7de3f5f8",
+      "name": "mark_resolved",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "current.incident_state == IncidentState.RESOLVED  || current.incident_state == IncidentState.CLOSED",
+      "description": "",
+      "touched_fields": [
+        "business_duration",
+        "business_stc",
+        "calendar_duration",
+        "calendar_stc",
+        "opened_at",
+        "resolved_at",
+        "resolved_by"
+      ],
+      "written_fields": [
+        "business_duration",
+        "business_stc",
+        "calendar_duration",
+        "calendar_stc",
+        "resolved_at",
+        "resolved_by"
+      ],
+      "has_current_update": false,
+      "script_lines": 25,
+      "sys_updated_on": "2015-11-13 13:50:02"
+    },
+    {
+      "sys_id": "d5e2b86cc0a80009011d75b9190527b6",
+      "name": "insert_incident",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert"
+      ],
+      "filter_condition": "",
+      "condition": "current.number.nil()",
+      "description": "",
+      "touched_fields": [
+        "number"
+      ],
+      "written_fields": [
+        "number"
+      ],
+      "has_current_update": false,
+      "script_lines": 2,
+      "sys_updated_on": "2011-08-25 16:28:59"
+    },
+    {
+      "sys_id": "d67b8d9ec0a80118008cd8f0f7f92fae",
+      "name": "incident autoclose",
+      "table": "incident",
+      "when": "after",
+      "order": 100,
+      "actions": [],
+      "filter_condition": "",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 117,
+      "sys_updated_on": "2026-05-19 09:40:27"
+    },
+    {
+      "sys_id": "da872978877f3200b4ae6c5837cb0bd4",
+      "name": "Update incident reopened field",
+      "table": "incident",
+      "when": "before",
+      "order": 100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "new Incident(current).hasReopened()",
+      "description": "",
+      "touched_fields": [
+        "isValidField",
+        "reopened_by",
+        "reopened_time"
+      ],
+      "written_fields": [
+        "reopened_by",
+        "reopened_time"
+      ],
+      "has_current_update": false,
+      "script_lines": 9,
+      "sys_updated_on": "2017-07-06 09:09:50"
+    },
+    {
+      "sys_id": "91930e46c611227500b53b322750526a",
+      "name": "incident reopen",
+      "table": "incident",
+      "when": "before",
+      "order": 101,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "active=false^EQ",
+      "condition": "current.incident_state != IncidentState.CLOSED && current.incident_state != IncidentState.CANCELED",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2015-11-17 21:39:20"
+    },
+    {
+      "sys_id": "ac79b245c31b220035ae3f52c1d3ae77",
+      "name": "Clear On Hold Reason",
+      "table": "incident",
+      "when": "before",
+      "order": 101,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "state!=3^hold_reasonISNOTEMPTY^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 3,
+      "sys_updated_on": "2026-11-19 04:41:31"
+    },
+    {
+      "sys_id": "28beab035f201000b12e3572f2b477ed",
+      "name": "Caller Close",
+      "table": "incident",
+      "when": "before",
+      "order": 200,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "(current.caller_id == gs.getUserID()) && (current.incident_state.changesTo(IncidentState.RESOLVED) || current.incident_state.changesTo(IncidentState.CLOSED) || current.incident_state.changesTo(IncidentState.CANCELED))",
+      "description": "",
+      "touched_fields": [
+        "close_code",
+        "close_notes",
+        "isValidField"
+      ],
+      "written_fields": [
+        "close_code",
+        "close_notes"
+      ],
+      "has_current_update": false,
+      "script_lines": 4,
+      "sys_updated_on": "2025-02-27 13:44:07"
+    },
+    {
+      "sys_id": "78e8bbe70a00070479138c7302ad631b",
+      "name": "Update Parent Incident Count",
+      "table": "incident",
+      "when": "after",
+      "order": 200,
+      "actions": [
+        "update",
+        "delete"
+      ],
+      "filter_condition": "",
+      "condition": "(typeof updateSource == 'undefined' || updateSource!=\"RelatedListIncidentItemUpdateMRA\") && (( current.parent_incident.changes() && !previous.parent_incident.nil() ) || current.operation() == 'delete')",
+      "description": "",
+      "touched_fields": [
+        "parent_incident"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 13,
+      "sys_updated_on": "2024-03-11 21:10:03"
+    },
+    {
+      "sys_id": "ea052f8f775d1110c05d885d9f5a9947",
+      "name": "Update Child Incident Count",
+      "table": "incident",
+      "when": "after",
+      "order": 200,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "parent_incidentVALCHANGES^parent_incidentISNOTEMPTY^EQ",
+      "condition": "typeof updateSource == 'undefined' || updateSource!=\"RelatedListIncidentItemUpdateMRA\"",
+      "description": "",
+      "touched_fields": [
+        "parent_incident"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 5,
+      "sys_updated_on": "2024-02-24 01:00:58"
+    },
+    {
+      "sys_id": "01de34b0875013005d90bba826cb0b88",
+      "name": "Auto assessment business rule",
+      "table": "incident",
+      "when": "async",
+      "order": 300,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "(new global.AssessmentUtils().conditionCheck(current, 'stateCHANGESTO7^EQ'))",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 3,
+      "sys_updated_on": "2020-04-30 21:13:03"
+    },
+    {
+      "sys_id": "8f61f1b00a0a3c7401aac471d27a2718",
+      "name": "Update Child Incidents",
+      "table": "incident",
+      "when": "before",
+      "order": 1000,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "current.isValidRecord() && (current.state.changesTo(IncidentState.RESOLVED) || current.comments.changes() || current.work_notes.changes()) && (current.child_incidents > 0)",
+      "description": "",
+      "touched_fields": [
+        "close_code",
+        "close_notes",
+        "comments",
+        "isActionAborted",
+        "number",
+        "state",
+        "sys_id",
+        "work_notes"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 89,
+      "sys_updated_on": "2023-04-12 08:08:24"
+    },
+    {
+      "sys_id": "eb8fa5b00b3332001604628393673a96",
+      "name": "Sync Child Incident State",
+      "table": "incident",
+      "when": "after",
+      "order": 1000,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "current.isValidRecord() && (current.incident_state.changes() || (current.incident_state == IncidentState.ON_HOLD && current.hold_reason.changes())) && (current.child_incidents > 0)",
+      "description": "",
+      "touched_fields": [
+        "hold_reason",
+        "incident_state",
+        "reopened_by",
+        "state",
+        "sys_id"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 43,
+      "sys_updated_on": "2019-05-29 10:57:17"
+    },
+    {
+      "sys_id": "6fab2e470a0007045931f2a692878933",
+      "name": "Incident State Active on Assignment",
+      "table": "incident",
+      "when": "before",
+      "order": 1100,
+      "actions": [
+        "insert",
+        "update"
+      ],
+      "filter_condition": "incident_state=1^assigned_toISNOTEMPTY^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2019-03-21 06:28:09"
+    },
+    {
+      "sys_id": "92309a1c0a00070472ceaf8cbaf681c1",
+      "name": "Reopen Count",
+      "table": "incident",
+      "when": "before",
+      "order": 9000,
+      "actions": [
+        "update"
+      ],
+      "filter_condition": "",
+      "condition": "current.isValidField('reopen_count') && new Incident(current).hasReopened()",
+      "description": "",
+      "touched_fields": [
+        "reopen_count"
+      ],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 1,
+      "sys_updated_on": "2017-03-08 09:57:41"
+    },
+    {
+      "sys_id": "27946b1b5f221000b12e3572f2b47768",
+      "name": "Copy Incident State to State",
+      "table": "incident",
+      "when": "before",
+      "order": 1000000,
+      "actions": [
+        "insert",
+        "update",
+        "delete"
+      ],
+      "filter_condition": "incident_stateVALCHANGES^EQ",
+      "condition": "",
+      "description": "",
+      "touched_fields": [],
+      "written_fields": [],
+      "has_current_update": false,
+      "script_lines": 0,
+      "sys_updated_on": "2014-02-24 19:23:57"
+    }
+  ]
+}
