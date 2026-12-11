@@ -6,14 +6,17 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "scan": "node --use-system-ca scanner/scan-business-rules.js",
-    "scan:watch": "node --use-system-ca scanner/scheduler.js"
+    "scan:watch": "node --use-system-ca scanner/scheduler.js",
+    "mcp:test": "node --use-system-ca mcp-server/test-mcp.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^18.0.10",
-    "node-cron": "^4.6.0"
+    "node-cron": "^4.6.0",
+    "zod": "^3.25.76"
   }
 }
