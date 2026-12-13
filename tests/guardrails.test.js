@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  loadTableLake,
+  validateSafeSysId,
   validateFieldsAndChoices,
   validateDictionaryOverrideTarget,
   enforceOobAndPrefixGuard,
@@ -121,6 +123,28 @@ test("writeBackupSnapshot persists backup JSON file and returns relative path", 
     });
     assert.ok(rel.includes("uip123"));
     assert.ok(fs.existsSync(path.join(tmpRoot, rel)));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("loadTableLake and validateSafeSysId reject path/URL traversal inputs", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sn-lake-path-"));
+  try {
+    assert.throws(() => loadTableLake(tmpRoot, "../etc"), /Invalid table name/);
+    assert.throws(() => validateSafeSysId("../../bad"), /Invalid sys_id/);
+    assert.throws(() => validateSafeSysId("abc?foo=1"), /Invalid sys_id/);
+    assert.equal(validateSafeSysId("cust_br_1"), "cust_br_1");
+    assert.equal(validateSafeSysId("a1b2c3d4e5f60718293a4b5c6d7e8f90"), "a1b2c3d4e5f60718293a4b5c6d7e8f90");
+    assert.throws(
+      () =>
+        writeBackupSnapshot(tmpRoot, {
+          artifact_type: "ui_policy",
+          operation: "update",
+          sys_id: "../escape",
+        }),
+      /Invalid sys_id/
+    );
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

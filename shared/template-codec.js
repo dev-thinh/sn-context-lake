@@ -19,6 +19,7 @@ export function parseTemplate(templateStr = "") {
 }
 
 export function encodeTemplate(fieldsObj = {}) {
+  if (!fieldsObj || typeof fieldsObj !== "object") return "";
   const entries = Object.entries(fieldsObj).filter(
     ([key, val]) => key && val !== undefined && val !== null
   );

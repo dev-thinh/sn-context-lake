@@ -69,39 +69,49 @@ export function cleanScript(rawScript = "") {
 }
 
 export function extractScriptMetadata(script = "") {
+  const cleaned = !script || typeof script !== "string" ? "" : cleanScript(script);
   const touched = new Set();
   const written = new Set();
   const includes = new Set();
 
-  for (const match of script.matchAll(/\bcurrent\.([a-zA-Z0-9_]+)\s*=(?!=)/g)) {
+  if (!cleaned) {
+    return {
+      touched_fields: [],
+      written_fields: [],
+      has_current_update: false,
+      called_script_includes: [],
+    };
+  }
+
+  for (const match of cleaned.matchAll(/\bcurrent\.([a-zA-Z0-9_]+)\s*=(?!=)/g)) {
     if (!IGNORED_CURRENT_METHODS.has(match[1])) {
       written.add(match[1]);
       touched.add(match[1]);
     }
   }
 
-  for (const match of script.matchAll(/\bcurrent\.setValue\(\s*['"]([a-zA-Z0-9_]+)['"]/g)) {
+  for (const match of cleaned.matchAll(/\bcurrent\.setValue\(\s*['"]([a-zA-Z0-9_]+)['"]/g)) {
     written.add(match[1]);
     touched.add(match[1]);
   }
 
-  for (const match of script.matchAll(/\bcurrent\.get(?:Display)?Value\(\s*['"]([a-zA-Z0-9_]+)['"]/g)) {
+  for (const match of cleaned.matchAll(/\bcurrent\.get(?:Display)?Value\(\s*['"]([a-zA-Z0-9_]+)['"]/g)) {
     touched.add(match[1]);
   }
 
-  for (const match of script.matchAll(/\bcurrent\.([a-zA-Z0-9_]+)/g)) {
+  for (const match of cleaned.matchAll(/\bcurrent\.([a-zA-Z0-9_]+)/g)) {
     if (!IGNORED_CURRENT_METHODS.has(match[1])) {
       touched.add(match[1]);
     }
   }
 
-  for (const match of script.matchAll(/\bnew\s+(?:global\.)?([A-Z][A-Za-z0-9_]+)\s*\(/g)) {
+  for (const match of cleaned.matchAll(/\bnew\s+(?:global\.)?([A-Z][A-Za-z0-9_]+)\s*\(/g)) {
     if (!BUILTIN_SN_CLASSES.has(match[1])) {
       includes.add(match[1]);
     }
   }
 
-  for (const match of script.matchAll(/\b([A-Z][A-Za-z0-9_]+)\.[a-zA-Z_][A-Za-z0-9_]*\s*\(/g)) {
+  for (const match of cleaned.matchAll(/\b([A-Z][A-Za-z0-9_]+)\.[a-zA-Z_][A-Za-z0-9_]*\s*\(/g)) {
     if (!BUILTIN_SN_CLASSES.has(match[1])) {
       includes.add(match[1]);
     }
@@ -110,7 +120,7 @@ export function extractScriptMetadata(script = "") {
   return {
     touched_fields: [...touched].sort(),
     written_fields: [...written].sort(),
-    has_current_update: /\bcurrent\.update\s*\(/.test(script),
+    has_current_update: /\bcurrent\.update\s*\(/.test(cleaned),
     called_script_includes: [...includes].sort(),
   };
 }
@@ -155,7 +165,7 @@ export function lintScript({ script = "", type = "scripted_br", when = "before" 
 
   if (
     type === "client_script" &&
-    (/\b(?:document|window)\.[a-zA-Z_$]/.test(cleaned) || /\b(?:\$j|gel)\s*\(/.test(cleaned))
+    (/\b(?:document|window)\.[a-zA-Z_$]/.test(cleaned) || /(?:(?<![\w$])\$j|\bgel)\s*\(/.test(cleaned))
   ) {
     errors.push(
       "Anti-pattern blocked: Direct DOM manipulation (document/window/$j/gel) in Client Script violates ServiceNow Isolate Script best practices. Use g_form or UI Policies."

@@ -327,3 +327,149 @@ test("MCP rollback_config restores declarative/dictionary_override fields and re
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test("MCP blocks unknown sys_id (OOB shield bypass) and rejects invalid table/sys_id paths", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sn-mcp-sec-"));
+  try {
+    seedFixtureLake(tmpRoot);
+    const mockSnClient = {
+      getActiveUpdateSet: async () => ({
+        username: "dev.admin",
+        active_update_set: { sys_id: "us1", name: "STRY001 - Dev Work", is_default: false, state: "in progress" },
+        in_progress_sets: [],
+        warnings: [],
+      }),
+    };
+
+    const { client, server } = await setupMcpPair(tmpRoot, mockSnClient);
+    try {
+      const unknownScriptRes = await client.callTool({
+        name: "upsert_scripted_config",
+        arguments: {
+          table: "incident",
+          type: "scripted_br",
+          sys_id: "unscanned_oob_id",
+          name: "[DEMO] Bypass Attempt",
+          script: "gs.info('hi');",
+          dry_run: true,
+        },
+      });
+      assert.equal(unknownScriptRes.isError, true);
+      assert.ok(unknownScriptRes.content[0].text.includes("not found in local Context Lake"));
+
+      const unknownUiPolicyRes = await client.callTool({
+        name: "upsert_ui_policy",
+        arguments: {
+          table: "incident",
+          sys_id: "unscanned_uip_id",
+          short_description: "[DEMO] Bypass UI Policy",
+          conditions: "priority=1^EQ",
+          actions: [{ field: "assignment_group", mandatory: "true" }],
+          dry_run: true,
+        },
+      });
+      assert.equal(unknownUiPolicyRes.isError, true);
+      assert.ok(unknownUiPolicyRes.content[0].text.includes("not found in local Context Lake"));
+
+      const badTableRes = await client.callTool({
+        name: "search_configs",
+        arguments: { table: "../etc" },
+      });
+      assert.equal(badTableRes.isError, true);
+      assert.ok(badTableRes.content[0].text.includes("Invalid table name"));
+
+      const badSysIdRes = await client.callTool({
+        name: "get_script_code",
+        arguments: { table: "incident", type: "scripted_br", sys_id: "../../bad" },
+      });
+      assert.equal(badSysIdRes.isError, true);
+      assert.ok(badSysIdRes.content[0].text.includes("Invalid sys_id"));
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("MCP rollback_config deletes created dictionary_override and upsert_ui_policy returns backup_file on partial action failure", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sn-mcp-resilience-"));
+  try {
+    seedFixtureLake(tmpRoot);
+    const backupsDir = path.join(tmpRoot, "context-lake", "backups");
+    fs.mkdirSync(backupsDir, { recursive: true });
+
+    const dictCreateBackupRel = path.join("context-lake", "backups", "dict-create.json");
+    fs.writeFileSync(
+      path.join(tmpRoot, dictCreateBackupRel),
+      JSON.stringify({
+        artifact_type: "dictionary_override",
+        sn_table: "sys_dictionary_override",
+        operation: "create",
+        sys_id: null,
+        previous: null,
+      }),
+      "utf8"
+    );
+
+    const deleteCalls = [];
+    const mockSnClient = {
+      getActiveUpdateSet: async () => ({
+        username: "dev.admin",
+        active_update_set: { sys_id: "us1", name: "STRY001 - Dev Work", is_default: false, state: "in progress" },
+        in_progress_sets: [],
+        warnings: [],
+      }),
+      deleteRecord: async (snTable, sysId) => {
+        deleteCalls.push({ snTable, sysId });
+        return { deleted: true };
+      },
+      createRecord: async (snTable) => {
+        if (snTable === "sys_ui_policy") {
+          return { sys_id: "new_uip_1" };
+        }
+        throw new Error("Simulated action creation failure");
+      },
+    };
+
+    const { client, server } = await setupMcpPair(tmpRoot, mockSnClient);
+    try {
+      const rollbackRes = await client.callTool({
+        name: "rollback_config",
+        arguments: {
+          table: "incident",
+          backup_file: dictCreateBackupRel,
+          created_sys_id: "created_override_1",
+        },
+      });
+      assert.equal(JSON.parse(rollbackRes.content[0].text).status, "rolled_back");
+      assert.equal(deleteCalls.length, 1);
+      assert.deepEqual(deleteCalls[0], {
+        snTable: "sys_dictionary_override",
+        sysId: "created_override_1",
+      });
+
+      const uipRes = await client.callTool({
+        name: "upsert_ui_policy",
+        arguments: {
+          table: "incident",
+          short_description: "[DEMO] Partial Fail Policy",
+          conditions: "priority=1^EQ",
+          actions: [{ field: "assignment_group", mandatory: "true" }],
+          dry_run: false,
+        },
+      });
+      assert.equal(uipRes.isError, true);
+      const uipData = JSON.parse(uipRes.content[0].text);
+      assert.equal(uipData.partial_policy_sys_id, "new_uip_1");
+      assert.ok(uipData.backup_file);
+      assert.ok(uipData.remediation.includes("rollback_config"));
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

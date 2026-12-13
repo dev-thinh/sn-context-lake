@@ -1,7 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 
+export function validateSafeSysId(sysId) {
+  if (typeof sysId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(sysId)) {
+    throw new Error(
+      `Invalid sys_id '${sysId}'. Only 1-64 alphanumeric, underscore, or hyphen characters are allowed.`
+    );
+  }
+  return sysId;
+}
+
 export function loadTableLake(rootDir, table = process.env.SN_TARGET_TABLE || "incident") {
+  if (!table || typeof table !== "string" || !/^[a-zA-Z0-9_]+$/.test(table)) {
+    throw new Error(
+      `Invalid table name '${table}'. Only alphanumeric characters and underscores are allowed.`
+    );
+  }
   const lakeTableDir = path.join(rootDir, "context-lake", "lake", table);
   const schemaPath = path.join(lakeTableDir, "schema.json");
   const catalogPath = path.join(lakeTableDir, "catalog.json");
@@ -177,6 +191,9 @@ export function recommendMechanisms(schema, table, field) {
 }
 
 export function writeBackupSnapshot(rootDir, snapshot) {
+  if (snapshot.sys_id) {
+    validateSafeSysId(snapshot.sys_id);
+  }
   const backupsDir = path.join(rootDir, "context-lake", "backups");
   fs.mkdirSync(backupsDir, { recursive: true });
   const ts = new Date().toISOString().replace(/[:.]/g, "-");

@@ -13,6 +13,7 @@ import {
   evaluateUpdateSetGuard,
   recommendMechanisms,
   writeBackupSnapshot,
+  validateSafeSysId,
 } from "./guardrails.js";
 
 function copyDefinedStrings(target, source, keys) {
@@ -62,6 +63,38 @@ function buildRollbackRestoreBody(snap) {
   }
   if (snap.artifact_type === "assignment_rule") {
     copyDefinedStrings(restoreBody, prev, ["name", "order", "condition", "group", "user"]);
+    return restoreBody;
+  }
+  if (snap.artifact_type === "ui_policy") {
+    copyDefinedStrings(restoreBody, prev, [
+      "short_description",
+      "conditions",
+      "order",
+      "on_load",
+      "reverse_if_false",
+      "run_scripts",
+    ]);
+    return restoreBody;
+  }
+  if (snap.artifact_type === "scripted_br") {
+    copyDefinedStrings(restoreBody, prev, ["name", "when", "order", "filter_condition", "condition"]);
+    if (Array.isArray(prev.actions)) {
+      restoreBody.action_insert = String(prev.actions.includes("insert"));
+      restoreBody.action_update = String(prev.actions.includes("update"));
+      restoreBody.action_delete = String(prev.actions.includes("delete"));
+      restoreBody.action_query = String(prev.actions.includes("query"));
+    }
+    if (snap.previous_script !== undefined) restoreBody.script = snap.previous_script;
+    return restoreBody;
+  }
+  if (snap.artifact_type === "client_script") {
+    copyDefinedStrings(restoreBody, prev, ["name", "type", "field"]);
+    if (snap.previous_script !== undefined) restoreBody.script = snap.previous_script;
+    return restoreBody;
+  }
+  if (snap.artifact_type === "script_include") {
+    copyDefinedStrings(restoreBody, prev, ["name", "client_callable"]);
+    if (snap.previous_script !== undefined) restoreBody.script = snap.previous_script;
     return restoreBody;
   }
   copyDefinedStrings(restoreBody, prev, [
@@ -279,6 +312,7 @@ export function registerContextLakeTools(
       sys_id: z.string().min(1).describe("Exact sys_id from search_configs"),
     },
     async ({ table = process.env.SN_TARGET_TABLE || "incident", type, sys_id }) => {
+      if (sys_id) validateSafeSysId(sys_id);
       const { catalog, lakeTableDir } = loadTableLake(rootDir, table);
       const folderMap = {
         scripted_br: ["scripted_brs", "br"],
@@ -352,9 +386,20 @@ export function registerContextLakeTools(
       reference_qual,
       dry_run = false,
     }) => {
+      if (sys_id) validateSafeSysId(sys_id);
       const { schema, catalog } = loadTableLake(rootDir, table);
+      const existingById = sys_id ? findExistingInCatalog(catalog, "dictionary_overrides", sys_id) : null;
+      if (sys_id && !existingById) {
+        return respond(
+          "upsert_dictionary_override",
+          { table, sys_id, element, dry_run },
+          `Blocked: sys_id='${sys_id}' was not found in local Context Lake. Run 'npm run scan' first so OOB origin can be verified.`,
+          table,
+          true
+        );
+      }
       const existing =
-        findExistingInCatalog(catalog, "dictionary_overrides", sys_id) ||
+        existingById ||
         (catalog.dictionary_overrides || []).find((o) => o.element === element) ||
         null;
 
@@ -376,6 +421,16 @@ export function registerContextLakeTools(
       const usGuard = evaluateUpdateSetGuard(usStatus, requireCustomUpdateSet);
 
       const errors = [...targetCheck.errors, ...valCheck.errors, ...usGuard.errors];
+      if (
+        mandatory === undefined &&
+        read_only === undefined &&
+        default_value === undefined &&
+        reference_qual === undefined
+      ) {
+        errors.push(
+          "No override fields provided. Specify at least one of: mandatory, read_only, default_value, reference_qual."
+        );
+      }
       if (errors.length > 0) {
         return respond("upsert_dictionary_override", { table, element, dry_run }, { blocked: true, errors }, table, true);
       }
@@ -480,8 +535,18 @@ export function registerContextLakeTools(
       actions,
       dry_run = false,
     }) => {
+      if (sys_id) validateSafeSysId(sys_id);
       const { schema, catalog } = loadTableLake(rootDir, table);
       const existing = findExistingInCatalog(catalog, "ui_policies", sys_id);
+      if (sys_id && !existing) {
+        return respond(
+          "upsert_ui_policy",
+          { table, sys_id, short_description, dry_run },
+          `Blocked: sys_id='${sys_id}' was not found in local Context Lake. Run 'npm run scan' first so OOB origin can be verified.`,
+          table,
+          true
+        );
+      }
 
       const oobCheck = enforceOobAndPrefixGuard({
         existingRecord: existing,
@@ -503,8 +568,9 @@ export function registerContextLakeTools(
         return respond("upsert_ui_policy", { table, short_description, dry_run }, { blocked: true, errors }, table, true);
       }
 
+      const targetTable = existing?.table || table;
       const policyPayload = {
-        table,
+        table: targetTable,
         short_description,
         conditions,
         order: String(order),
@@ -517,7 +583,7 @@ export function registerContextLakeTools(
       };
 
       const actionsPayload = actions.map((a) => ({
-        table,
+        table: targetTable,
         field: a.field,
         mandatory: a.mandatory || "ignore",
         visible: a.visible || "ignore",
@@ -555,20 +621,35 @@ export function registerContextLakeTools(
         : await snClient.createRecord("sys_ui_policy", policyPayload);
       const policyId = savedPolicy.sys_id || sys_id;
 
-      const existingActionsByField = new Map((existing?.actions || []).map((a) => [a.field, a]));
-      for (const actBody of actionsPayload) {
-        const prevAct = existingActionsByField.get(actBody.field);
-        if (prevAct?.sys_id) {
-          await snClient.updateRecord("sys_ui_policy_action", prevAct.sys_id, {
-            ...actBody,
-            ui_policy: policyId,
-          });
-        } else {
-          await snClient.createRecord("sys_ui_policy_action", {
-            ...actBody,
-            ui_policy: policyId,
-          });
+      try {
+        const existingActionsByField = new Map((existing?.actions || []).map((a) => [a.field, a]));
+        for (const actBody of actionsPayload) {
+          const prevAct = existingActionsByField.get(actBody.field);
+          if (prevAct?.sys_id) {
+            await snClient.updateRecord("sys_ui_policy_action", prevAct.sys_id, {
+              ...actBody,
+              ui_policy: policyId,
+            });
+          } else {
+            await snClient.createRecord("sys_ui_policy_action", {
+              ...actBody,
+              ui_policy: policyId,
+            });
+          }
         }
+      } catch (err) {
+        return respond(
+          "upsert_ui_policy",
+          { table, short_description, dry_run },
+          {
+            error: err.message,
+            partial_policy_sys_id: policyId,
+            backup_file: backupFile,
+            remediation: "Use rollback_config with backup_file to restore.",
+          },
+          table,
+          true
+        );
       }
 
       await rescanLake({ table, incremental: true });
@@ -624,11 +705,21 @@ export function registerContextLakeTools(
       message = "",
       dry_run = false,
     }) => {
+      if (sys_id) validateSafeSysId(sys_id);
       const { schema, catalog } = loadTableLake(rootDir, table);
       const catKey = rule_type === "assignment_rule" ? "assignment_rules" : "declarative_brs";
       const existing =
         findExistingInCatalog(catalog, catKey, sys_id) ||
         (rule_type === "business_rule_nocode" ? findExistingInCatalog(catalog, "scripted_brs", sys_id) : null);
+      if (sys_id && !existing) {
+        return respond(
+          "upsert_declarative_rule",
+          { table, rule_type, sys_id, name, dry_run },
+          `Blocked: sys_id='${sys_id}' was not found in local Context Lake. Run 'npm run scan' first so OOB origin can be verified.`,
+          table,
+          true
+        );
+      }
 
       const oobCheck = enforceOobAndPrefixGuard({
         existingRecord: existing,
@@ -658,12 +749,13 @@ export function registerContextLakeTools(
         return respond("upsert_declarative_rule", { table, rule_type, name, dry_run }, { blocked: true, errors }, table, true);
       }
 
+      const targetTable = existing?.table || table;
       const snTable = rule_type === "assignment_rule" ? "sysrule_assignment" : "sys_script";
       const payload =
         rule_type === "assignment_rule"
           ? {
               name,
-              table,
+              table: targetTable,
               order: String(order),
               condition: filter_condition,
               group: assign_group || "",
@@ -673,7 +765,7 @@ export function registerContextLakeTools(
             }
           : {
               name,
-              collection: table,
+              collection: targetTable,
               when,
               order: String(order),
               advanced: "false",
@@ -770,6 +862,7 @@ export function registerContextLakeTools(
       client_callable = false,
       dry_run = false,
     }) => {
+      if (sys_id) validateSafeSysId(sys_id);
       const { schema, catalog, lakeTableDir } = loadTableLake(rootDir, table);
       const mapCat = {
         scripted_br: ["scripted_brs", "sys_script", "br"],
@@ -780,6 +873,15 @@ export function registerContextLakeTools(
       const existing =
         findExistingInCatalog(catalog, catKey, sys_id) ||
         (type === "scripted_br" ? findExistingInCatalog(catalog, "declarative_brs", sys_id) : null);
+      if (sys_id && !existing) {
+        return respond(
+          "upsert_scripted_config",
+          { table, type, sys_id, name, dry_run },
+          `Blocked: sys_id='${sys_id}' was not found in local Context Lake. Run 'npm run scan' first so OOB origin can be verified.`,
+          table,
+          true
+        );
+      }
 
       const oobCheck = enforceOobAndPrefixGuard({
         existingRecord: existing,
@@ -806,11 +908,12 @@ export function registerContextLakeTools(
         );
       }
 
+      const targetTable = existing?.table || table;
       let payload;
       if (type === "scripted_br") {
         payload = {
           name,
-          collection: table,
+          collection: targetTable,
           when,
           order: String(order),
           advanced: "true",
@@ -826,7 +929,7 @@ export function registerContextLakeTools(
       } else if (type === "client_script") {
         payload = {
           name,
-          table,
+          table: targetTable,
           type: client_type,
           field,
           script,
@@ -907,6 +1010,7 @@ export function registerContextLakeTools(
       dry_run: z.boolean().optional(),
     },
     async ({ table = process.env.SN_TARGET_TABLE || "incident", backup_file, created_sys_id, dry_run = false }) => {
+      if (created_sys_id) validateSafeSysId(created_sys_id);
       const resolved = path.resolve(rootDir, backup_file);
       const backupsRoot = path.resolve(rootDir, "context-lake", "backups");
       if (!resolved.startsWith(backupsRoot + path.sep) || !fs.existsSync(resolved)) {
@@ -920,6 +1024,7 @@ export function registerContextLakeTools(
       }
 
       const snap = JSON.parse(fs.readFileSync(resolved, "utf8"));
+      if (snap.sys_id) validateSafeSysId(snap.sys_id);
       const snClient = getSnClient();
 
       if (dry_run) {
@@ -947,7 +1052,11 @@ export function registerContextLakeTools(
             true
           );
         }
-        await snClient.updateRecord(snap.sn_table, idToDisable, { active: "false" });
+        if (snap.artifact_type === "dictionary_override") {
+          await snClient.deleteRecord(snap.sn_table, idToDisable);
+        } else {
+          await snClient.updateRecord(snap.sn_table, idToDisable, { active: "false" });
+        }
       } else if (snap.previous && snap.sys_id) {
         const restoreBody = buildRollbackRestoreBody(snap);
         await snClient.updateRecord(snap.sn_table, snap.sys_id, restoreBody);
@@ -1012,6 +1121,7 @@ export function registerContextLakeTools(
       sys_id: z.string().min(1),
     },
     async ({ sys_id }) => {
+      if (sys_id) validateSafeSysId(sys_id);
       const table = process.env.SN_TARGET_TABLE || "incident";
       const { catalog, lakeTableDir } = loadTableLake(rootDir, table);
       const decl = findExistingInCatalog(catalog, "declarative_brs", sys_id);

@@ -21,6 +21,11 @@ test("extractScriptMetadata detects touched/written fields and Script Include ca
   assert.deepEqual(meta.touched_fields, ["assignment_group", "category", "impact", "priority", "state"]);
   assert.equal(meta.has_current_update, false);
   assert.deepEqual(meta.called_script_includes, ["IncidentAssignmentUtil", "TicketHelper"]);
+
+  const commentedMeta = extractScriptMetadata("// current.commented_field = '1';\n// var x = new CommentedInclude();\ncurrent.state = 2;");
+  assert.deepEqual(commentedMeta.written_fields, ["state"]);
+  assert.deepEqual(commentedMeta.touched_fields, ["state"]);
+  assert.deepEqual(commentedMeta.called_script_includes, []);
 });
 
 test("lintScript blocks syntax errors, before current.update(), and client DOM manipulation", () => {
@@ -42,6 +47,13 @@ test("lintScript blocks syntax errors, before current.update(), and client DOM m
   });
   assert.equal(domClient.valid, false);
   assert.ok(domClient.errors.some((e) => e.includes("DOM")));
+
+  const jqClient = lintScript({
+    script: "function onLoad() { $j('#x').hide(); }",
+    type: "client_script",
+  });
+  assert.equal(jqClient.valid, false);
+  assert.ok(jqClient.errors.some((e) => e.includes("DOM")));
 });
 
 test("lintScript warns on GlideRecord in loop, hardcoded sys_id, getRowCount, and unnecessary static script", () => {
