@@ -1,11 +1,12 @@
 {
   "name": "sn-context-lake",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "1.1.0",
+  "description": "Token-optimized ServiceNow Context Lake and UI-First MCP Server",
+  "main": "mcp-server/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/*.test.js",
     "scan": "node --use-system-ca scanner/scan-business-rules.js",
+    "scan:incremental": "node --use-system-ca scanner/scan-table-lake.js --incremental",
     "scan:watch": "node --use-system-ca scanner/scheduler.js",
     "mcp:test": "node --use-system-ca mcp-server/test-mcp.js"
   },
