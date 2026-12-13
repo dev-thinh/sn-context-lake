@@ -3,3 +3,5 @@ node_modules/
 context-lake/raw/
 context-lake/backups/
 context-lake/mcp-metrics.log
+docs/superpowers/
+.superpowers/
