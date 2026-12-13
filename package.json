@@ -8,7 +8,8 @@
     "scan": "node --use-system-ca scanner/scan-business-rules.js",
     "scan:incremental": "node --use-system-ca scanner/scan-table-lake.js --incremental",
     "scan:watch": "node --use-system-ca scanner/scheduler.js",
-    "mcp:test": "node --use-system-ca mcp-server/test-mcp.js"
+    "mcp:test": "node --use-system-ca mcp-server/test-mcp.js",
+    "mcp:test:all": "node --use-system-ca mcp-server/test-all-features.js"
   },
   "keywords": [],
   "author": "",
