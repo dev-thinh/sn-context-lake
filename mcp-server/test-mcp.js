@@ -9,40 +9,40 @@ const SERVER_PATH = path.join(__dirname, "server.js");
 async function runTest() {
   const transport = new StdioClientTransport({
     command: "node",
-    args: [SERVER_PATH],
+    args: ["--use-system-ca", SERVER_PATH],
   });
 
-  const client = new Client({ name: "mcp-smoke-test", version: "1.0.0" });
+  const client = new Client({ name: "mcp-smoke-test", version: "2.0.0" });
   await client.connect(transport);
 
-  console.log("1. Connected to MCP server. Listing tools...");
   const toolsRes = await client.listTools();
-  console.log("Available tools:", toolsRes.tools.map((t) => t.name));
+  console.log("1. Available MCP tools:", toolsRes.tools.map((t) => t.name));
 
-  console.log("\n2. Calling search_business_rules(when='before', limit=3)...");
-  const searchRes = await client.callTool({
-    name: "search_business_rules",
-    arguments: { when: "before", limit: 3 },
+  console.log("\n2. Calling inspect_field_context(field='assignment_group')...");
+  const inspectRes = await client.callTool({
+    name: "inspect_field_context",
+    arguments: { field: "assignment_group" },
   });
+  const inspectParsed = JSON.parse(inspectRes.content?.[0]?.text || "{}");
+  console.log(
+    `Defined on: ${inspectParsed.field_schema?.defined_on} | Recommendations: ${inspectParsed.recommended_mechanisms?.length}`
+  );
 
-  const searchText = searchRes.content?.[0]?.text || "{}";
-  const parsed = JSON.parse(searchText);
-  console.log(`Matched: ${parsed.total_matched} rules | Returned: ${parsed.returned}`);
+  console.log("\n3. Calling search_configs(type='declarative_br', limit=5)...");
+  const declSearch = await client.callTool({
+    name: "search_configs",
+    arguments: { type: "declarative_br", limit: 5 },
+  });
+  const declParsed = JSON.parse(declSearch.content?.[0]?.text || "{}");
+  console.log(`Matched No-Code Declarative BRs: ${declParsed.total_matched}`);
 
-  if (parsed.rules && parsed.rules.length > 0) {
-    const firstRule = parsed.rules[0];
-    console.log(`\n3. Calling get_business_rule_code(sys_id='${firstRule.sys_id}') for "${firstRule.name}"...`);
-    const codeRes = await client.callTool({
-      name: "get_business_rule_code",
-      arguments: { sys_id: firstRule.sys_id },
-    });
-
-    const preview = (codeRes.content?.[0]?.text || "").split("\n").slice(0, 10).join("\n");
-    console.log("--- Code preview (first 10 lines) ---");
-    console.log(preview);
-  } else {
-    console.log("No 'before' rules found in index.json to test get_business_rule_code.");
-  }
+  console.log("\n4. Calling get_update_set_status(list_in_progress=false)...");
+  const usRes = await client.callTool({
+    name: "get_update_set_status",
+    arguments: { list_in_progress: false },
+  });
+  const usParsed = JSON.parse(usRes.content?.[0]?.text || "{}");
+  console.log("Active Update Set:", usParsed.active_update_set);
 
   await client.close();
   console.log("\nSmoke test passed. Check context-lake/mcp-metrics.log for token metrics.");

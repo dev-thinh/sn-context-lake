@@ -1,29 +1,22 @@
 ---
-description: 'Analyze conflicts from the ServiceNow Context Lake and safely update a Business Rule via MCP'
+description: 'Audit conflicts from the ServiceNow Context Lake and safely configure or update a Business Rule (No-Code first) via MCP'
 ---
 
-You are executing the ServiceNow Business Rule Update Automation Flow. Follow these exact steps in order:
+Execute the ServiceNow Business Rule Automation Flow:
 
-## Step 1 — Locate Target & Candidate Conflicts (Metadata Only)
-- Use `search_business_rules` (via the `servicenow-context-lake` MCP server) to find:
-  1. The target Business Rule mentioned in the user request.
-  2. Other active rules running in the same `when` phase that read or write the same fields.
-- Do NOT read files under `context-lake/raw/`.
+## Step 1 — Inspect Field Context & Candidate Conflicts
+- Call `get_update_set_status` and `inspect_field_context` for the fields read or written by the rule.
+- Use `search_configs` (`type: "declarative_br"` and `type: "scripted_br"`) to locate the target rule and overlapping rules. Do NOT read files under `context-lake/`.
 
-## Step 2 — Inspect Selective Code
-- Call `get_business_rule_code` ONLY for the target rule and up to 3 candidate conflicting rules.
+## Step 2 — Prefer No-Code UI Rule Over Script
+- If the rule only checks conditions and sets field values or aborts save, use `upsert_declarative_rule` (`rule_type: "business_rule_nocode"`, `advanced=false`, `set_field_values`).
+- Only inspect JS via `get_script_code` (max 3 rules) and use `upsert_scripted_config` if dynamic queries/calculations are required.
+- Never modify `OOB_BASELINE` or `OOB_PROTECTED` rules in-place; create an additive rule with the configured `SN_SAFE_PREFIX` and appropriate `order`.
 
-## Step 3 — Conflict & Best-Practice Audit
-Output a short Markdown table summarizing:
-- Target rule (`name`, `sys_id`, current `when`, `order`).
-- Potential conflicts found (overlapping `written_fields`, execution `order` overwrite risk, or `current.update()` issues).
-- Recommended changes (`order`, `condition`, and `script`).
+## Step 3 — Dry-Run & Approval Gate
+- Run `upsert_declarative_rule` or `upsert_scripted_config` with `dry_run: true`.
+- Display the active Update Set, conflict audit, linter warnings, and proposed diff.
+- **STOP and ask for explicit user approval.**
 
-## Step 4 — Dry-Run & Approval Gate
-- Call `update_business_rule` with `dry_run: true` to confirm prefix guard, JS syntax, and `before`-rule safety checks pass.
-- Display the proposed changes (including a clean code diff).
-- **STOP and ask for explicit user confirmation** before applying the live change.
-
-## Step 5 — Apply & Verify (Only After User Approves)
-- Call `update_business_rule` with `dry_run: false`.
-- Report the updated fields, new `order`, local backup file path, and confirm that the local Context Lake has been synced.
+## Step 4 — Live Apply
+- After approval, call the tool with `dry_run: false` and report the `sys_id`, backup path, and Context Lake sync confirmation.
