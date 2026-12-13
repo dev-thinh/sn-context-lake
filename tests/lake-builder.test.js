@@ -191,3 +191,86 @@ test("buildCatalogAndFieldMap splits No-Code vs Scripted BRs, maps UI Policies, 
   assert.equal(fieldMap.assignment_group.assignment_rules.length, 1);
   assert.equal(fieldMap.assignment_group.scripted_writers.length, 1);
 });
+
+test("scanTableLake full then incremental scan removes deactivated BR and uses canonical incremental queries", async () => {
+  const fs = (await import("node:fs")).default;
+  const os = (await import("node:os")).default;
+  const path = (await import("node:path")).default;
+  const { scanTableLake } = await import("../scanner/scan-table-lake.js");
+
+  process.env.SN_SAFE_PREFIX = "[DEMO]";
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "lake-scan-"));
+  const brActive = {
+    sys_id: "br1",
+    name: "[DEMO] Scripted BR",
+    collection: "incident",
+    when: "before",
+    order: "100",
+    advanced: "true",
+    action_insert: "true",
+    action_update: "true",
+    script: "(function executeRule(current, previous) {\n  current.setValue('priority', 1);\n})(current, previous);",
+    active: "true",
+    sys_updated_on: "2026-01-01 00:00:00",
+  };
+  let mode = "full";
+  const queries = {};
+  const mockClient = {
+    async resolveInheritanceChain() {
+      return ["incident", "task"];
+    },
+    async getRecords(tableName, { query }) {
+      (queries[mode] ||= {})[tableName] = query;
+      if (tableName === "sys_script") {
+        return { records: [mode === "full" ? brActive : { ...brActive, active: "false" }] };
+      }
+      if (tableName === "sys_dictionary" && mode === "full") {
+        return {
+          records: [
+            { sys_id: "d1", name: "task", element: "priority", column_label: "Priority", internal_type: "integer", active: "true" },
+          ],
+        };
+      }
+      return { records: [] };
+    },
+    async getRecordsChunked() {
+      return { records: [] };
+    },
+    async fetchOriginTrackingSets() {
+      return { customerUpdatesSet: new Set(), baselineVersionsSet: new Set(), versionTableAvailable: true, warnings: [] };
+    },
+  };
+
+  const origLog = console.log;
+  console.log = () => {};
+  try {
+    await scanTableLake({ table: "incident", snClient: mockClient, rootDir });
+    const lakeDir = path.join(rootDir, "context-lake", "lake", "incident");
+    for (const f of ["schema.json", "catalog.json", "field-map.json"]) {
+      assert.ok(fs.existsSync(path.join(lakeDir, f)), `${f} should exist`);
+    }
+    const brFile = path.join(lakeDir, "scripts", "br", "br1.js");
+    assert.ok(fs.existsSync(brFile));
+    let catalog = JSON.parse(fs.readFileSync(path.join(lakeDir, "catalog.json"), "utf8"));
+    assert.ok(catalog.scripted_brs.some((b) => b.sys_id === "br1"));
+
+    mode = "incremental";
+    await scanTableLake({ table: "incident", snClient: mockClient, rootDir, incremental: true });
+    catalog = JSON.parse(fs.readFileSync(path.join(lakeDir, "catalog.json"), "utf8"));
+    assert.ok(!catalog.scripted_brs.some((b) => b.sys_id === "br1"));
+    assert.ok(!fs.existsSync(brFile));
+
+    const brQuery = queries.incremental.sys_script;
+    assert.ok(!brQuery.includes("active=true"), brQuery);
+    assert.ok(brQuery.includes("sys_updated_on>="), brQuery);
+    assert.ok(brQuery.indexOf("sys_updated_on>=") < brQuery.indexOf("ORDERBYorder"), brQuery);
+    assert.ok(!queries.incremental.sys_choice.includes("inactive=false"));
+    assert.ok(!queries.incremental.sys_ui_policy.includes("active=true"));
+    assert.ok(!queries.incremental.sys_script_client.includes("active=true"));
+    assert.ok(queries.full.sys_script.includes("active=true"));
+    assert.ok(queries.full.sys_script.indexOf("active=true") < queries.full.sys_script.indexOf("ORDERBYorder"));
+  } finally {
+    console.log = origLog;
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

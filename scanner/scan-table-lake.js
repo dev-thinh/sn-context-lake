@@ -59,13 +59,21 @@ export async function scanTableLake({
     `[Scanner] Scanning multi-config Context Lake for '${table}' (${sinceQuery ? "incremental" : "full"})...`
   );
 
+  // Watermark captured before any network call so records updated mid-scan are re-fetched next time.
+  const scanStartedAt = new Date().toISOString();
+
+  // In incremental mode, omit active/inactive filters so deactivated records are returned
+  // and mergeRecordsById can drop them from the prior bundle.
+  const activeQ = sinceQuery ? "" : "^active=true";
+  const inactiveQ = sinceQuery ? "" : "^inactive=false";
+
   const inheritanceChain = await client.resolveInheritanceChain(table);
   const chainCsv = inheritanceChain.join(",");
   const parentsCsv = inheritanceChain.slice(1).join(",");
 
   const [dictRes, ovRes, choiceRes, brRes, arRes] = await Promise.all([
     client.getRecords("sys_dictionary", {
-      query: `nameIN${chainCsv}^active=true^elementISNOTEMPTY${sinceQuery}`,
+      query: `nameIN${chainCsv}${activeQ}^elementISNOTEMPTY${sinceQuery}`,
       fields: [
         "sys_id",
         "name",
@@ -102,12 +110,12 @@ export async function scanTableLake({
       limit: 300,
     }),
     client.getRecords("sys_choice", {
-      query: `nameIN${chainCsv}^inactive=false${sinceQuery}`,
+      query: `nameIN${chainCsv}${inactiveQ}${sinceQuery}`,
       fields: ["sys_id", "name", "element", "label", "value", "sequence", "inactive"],
       limit: 1500,
     }),
     client.getRecords("sys_script", {
-      query: `collectionIN${chainCsv}^active=true^ORDERBYorder${sinceQuery}`,
+      query: `collectionIN${chainCsv}${activeQ}${sinceQuery}^ORDERBYorder`,
       fields: [
         "sys_id",
         "name",
@@ -134,7 +142,7 @@ export async function scanTableLake({
       limit: 400,
     }),
     client.getRecords("sysrule_assignment", {
-      query: `table=${table}^active=true^ORDERBYorder${sinceQuery}`,
+      query: `table=${table}${activeQ}${sinceQuery}^ORDERBYorder`,
       fields: [
         "sys_id",
         "name",
@@ -154,11 +162,11 @@ export async function scanTableLake({
   ]);
 
   const uipQuery = parentsCsv
-    ? `table=${table}^active=true${sinceQuery}^NQtableIN${parentsCsv}^active=true^inherit=true${sinceQuery}`
-    : `table=${table}^active=true${sinceQuery}`;
+    ? `table=${table}${activeQ}${sinceQuery}^NQtableIN${parentsCsv}${activeQ}^inherit=true${sinceQuery}`
+    : `table=${table}${activeQ}${sinceQuery}`;
   const csQuery = parentsCsv
-    ? `table=${table}^active=true${sinceQuery}^NQtableIN${parentsCsv}^active=true^inherited=true${sinceQuery}`
-    : `table=${table}^active=true${sinceQuery}`;
+    ? `table=${table}${activeQ}${sinceQuery}^NQtableIN${parentsCsv}${activeQ}^inherited=true${sinceQuery}`
+    : `table=${table}${activeQ}${sinceQuery}`;
 
   const [uipRes, csRes] = await Promise.all([
     client.getRecords("sys_ui_policy", {
@@ -297,7 +305,7 @@ export async function scanTableLake({
     originContext,
   });
 
-  const scannedAt = new Date().toISOString();
+  const scannedAt = scanStartedAt;
   const { catalog, fieldMap, scriptFiles } = buildCatalogAndFieldMap({
     table,
     inheritanceChain,
