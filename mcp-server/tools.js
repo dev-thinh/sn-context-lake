@@ -15,6 +15,68 @@ import {
   writeBackupSnapshot,
 } from "./guardrails.js";
 
+function copyDefinedStrings(target, source, keys) {
+  for (const k of keys) {
+    if (source[k] !== undefined && source[k] !== null) {
+      target[k] = String(source[k]);
+    }
+  }
+}
+
+function buildRollbackRestoreBody(snap) {
+  const prev = snap.previous;
+  const restoreBody = {};
+  if (snap.artifact_type === "dictionary_override") {
+    copyDefinedStrings(restoreBody, prev, [
+      "mandatory",
+      "mandatory_override",
+      "read_only",
+      "read_only_override",
+      "default_value",
+      "default_value_override",
+      "reference_qual",
+      "reference_qual_override",
+    ]);
+    return restoreBody;
+  }
+  if (snap.artifact_type === "business_rule_nocode") {
+    copyDefinedStrings(restoreBody, prev, [
+      "name",
+      "when",
+      "order",
+      "filter_condition",
+      "abort_action",
+      "add_message",
+      "message",
+    ]);
+    if (Array.isArray(prev.actions)) {
+      restoreBody.action_insert = String(prev.actions.includes("insert"));
+      restoreBody.action_update = String(prev.actions.includes("update"));
+    }
+    if (prev.set_field_values !== undefined) {
+      restoreBody.template = encodeTemplate(prev.set_field_values);
+    }
+    restoreBody.advanced = "false";
+    restoreBody.script = "";
+    return restoreBody;
+  }
+  if (snap.artifact_type === "assignment_rule") {
+    copyDefinedStrings(restoreBody, prev, ["name", "order", "condition", "group", "user"]);
+    return restoreBody;
+  }
+  copyDefinedStrings(restoreBody, prev, [
+    "when",
+    "order",
+    "filter_condition",
+    "condition",
+    "conditions",
+    "short_description",
+    "name",
+  ]);
+  if (snap.previous_script !== undefined) restoreBody.script = snap.previous_script;
+  return restoreBody;
+}
+
 function estimateTokens(text) {
   return Math.ceil(Buffer.byteLength(text, "utf8") / 4);
 }
@@ -715,7 +777,9 @@ export function registerContextLakeTools(
         script_include: ["script_includes", "sys_script_include", "script_include"],
       };
       const [catKey, snTable, scriptFolder] = mapCat[type];
-      const existing = findExistingInCatalog(catalog, catKey, sys_id);
+      const existing =
+        findExistingInCatalog(catalog, catKey, sys_id) ||
+        (type === "scripted_br" ? findExistingInCatalog(catalog, "declarative_brs", sys_id) : null);
 
       const oobCheck = enforceOobAndPrefixGuard({
         existingRecord: existing,
@@ -845,7 +909,7 @@ export function registerContextLakeTools(
     async ({ table = process.env.SN_TARGET_TABLE || "incident", backup_file, created_sys_id, dry_run = false }) => {
       const resolved = path.resolve(rootDir, backup_file);
       const backupsRoot = path.resolve(rootDir, "context-lake", "backups");
-      if (!resolved.startsWith(backupsRoot) || !fs.existsSync(resolved)) {
+      if (!resolved.startsWith(backupsRoot + path.sep) || !fs.existsSync(resolved)) {
         return respond(
           "rollback_config",
           { backup_file, dry_run },
@@ -885,11 +949,7 @@ export function registerContextLakeTools(
         }
         await snClient.updateRecord(snap.sn_table, idToDisable, { active: "false" });
       } else if (snap.previous && snap.sys_id) {
-        const restoreBody = {};
-        for (const k of ["when", "order", "filter_condition", "condition", "conditions", "short_description", "name"]) {
-          if (snap.previous[k] !== undefined) restoreBody[k] = String(snap.previous[k]);
-        }
-        if (snap.previous_script !== undefined) restoreBody.script = snap.previous_script;
+        const restoreBody = buildRollbackRestoreBody(snap);
         await snClient.updateRecord(snap.sn_table, snap.sys_id, restoreBody);
       }
 

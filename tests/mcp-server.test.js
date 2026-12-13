@@ -201,6 +201,124 @@ test("MCP inspect_field_context, declarative dry_run, and OOB shield work end-to
       });
       assert.equal(oobRes.isError, true);
       assert.ok(oobRes.content[0].text.includes("OOB_BASELINE"));
+
+      // 4. Converting an OOB_BASELINE declarative BR via upsert_scripted_config is also blocked
+      const oobScriptRes = await client.callTool({
+        name: "upsert_scripted_config",
+        arguments: {
+          table: "incident",
+          type: "scripted_br",
+          sys_id: "oob_nocode_1",
+          name: "[DEMO] OOB Priority Setter",
+          when: "after",
+          script: "gs.info('override');",
+          dry_run: true,
+        },
+      });
+      assert.equal(oobScriptRes.isError, true);
+      assert.ok(oobScriptRes.content[0].text.includes("OOB_BASELINE"));
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("MCP rollback_config restores declarative/dictionary_override fields and rejects sibling backup paths", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sn-mcp-rollback-"));
+  try {
+    seedFixtureLake(tmpRoot);
+    const backupsDir = path.join(tmpRoot, "context-lake", "backups");
+    const siblingDir = path.join(tmpRoot, "context-lake", "backups-other");
+    fs.mkdirSync(backupsDir, { recursive: true });
+    fs.mkdirSync(siblingDir, { recursive: true });
+
+    const brBackupRel = path.join("context-lake", "backups", "br-nocode.json");
+    fs.writeFileSync(
+      path.join(tmpRoot, brBackupRel),
+      JSON.stringify({
+        artifact_type: "business_rule_nocode",
+        sn_table: "sys_script",
+        operation: "update",
+        sys_id: "cust_nocode_1",
+        previous: {
+          name: "[DEMO] Priority Rule",
+          when: "before",
+          order: 150,
+          actions: ["insert"],
+          filter_condition: "impact=1^EQ",
+          set_field_values: { priority: "2" },
+          abort_action: false,
+          add_message: false,
+          message: "",
+        },
+      }),
+      "utf8"
+    );
+
+    const dictBackupRel = path.join("context-lake", "backups", "dict-override.json");
+    fs.writeFileSync(
+      path.join(tmpRoot, dictBackupRel),
+      JSON.stringify({
+        artifact_type: "dictionary_override",
+        sn_table: "sys_dictionary_override",
+        operation: "update",
+        sys_id: "cust_override_1",
+        previous: {
+          mandatory: true,
+          mandatory_override: true,
+        },
+      }),
+      "utf8"
+    );
+
+    fs.writeFileSync(path.join(siblingDir, "x.json"), JSON.stringify({ sn_table: "sys_script" }), "utf8");
+
+    const updateCalls = [];
+    const mockSnClient = {
+      updateRecord: async (snTable, sysId, body) => {
+        updateCalls.push({ snTable, sysId, body });
+        return { sys_id: sysId };
+      },
+    };
+
+    const { client, server } = await setupMcpPair(tmpRoot, mockSnClient);
+    try {
+      const brRes = await client.callTool({
+        name: "rollback_config",
+        arguments: { table: "incident", backup_file: brBackupRel },
+      });
+      assert.equal(JSON.parse(brRes.content[0].text).status, "rolled_back");
+      assert.equal(updateCalls[0].snTable, "sys_script");
+      assert.equal(updateCalls[0].sysId, "cust_nocode_1");
+      assert.equal(updateCalls[0].body.template, "priority=2^EQ");
+      assert.equal(updateCalls[0].body.filter_condition, "impact=1^EQ");
+      assert.equal(updateCalls[0].body.advanced, "false");
+      assert.equal(updateCalls[0].body.script, "");
+      assert.equal(updateCalls[0].body.action_insert, "true");
+      assert.equal(updateCalls[0].body.action_update, "false");
+
+      const dictRes = await client.callTool({
+        name: "rollback_config",
+        arguments: { table: "incident", backup_file: dictBackupRel },
+      });
+      assert.equal(JSON.parse(dictRes.content[0].text).status, "rolled_back");
+      assert.equal(updateCalls[1].snTable, "sys_dictionary_override");
+      assert.equal(updateCalls[1].sysId, "cust_override_1");
+      assert.equal(updateCalls[1].body.mandatory, "true");
+      assert.equal(updateCalls[1].body.mandatory_override, "true");
+
+      const siblingRes = await client.callTool({
+        name: "rollback_config",
+        arguments: {
+          table: "incident",
+          backup_file: path.join("context-lake", "backups", "..", "backups-other", "x.json"),
+        },
+      });
+      assert.equal(siblingRes.isError, true);
+      assert.ok(siblingRes.content[0].text.includes("Backup file not found inside context-lake/backups/"));
     } finally {
       await client.close();
       await server.close();
