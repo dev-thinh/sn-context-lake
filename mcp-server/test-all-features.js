@@ -132,6 +132,7 @@ async function runAllFeatureTests() {
       assert.notEqual(okRes.isError, true);
       const okData = parseJson(okRes);
       assert.equal(okData.status, "dry_run_passed");
+      assert.equal(okData.payload_preview.base_table, "task");
       assert.equal(okData.payload_preview.default_value_override, "true");
 
       const badRes = await client.callTool({

@@ -435,7 +435,11 @@ export function registerContextLakeTools(
         return respond("upsert_dictionary_override", { table, element, dry_run }, { blocked: true, errors }, table, true);
       }
 
+      const baseTable = schema.fields?.[element]?.defined_on;
       const payload = { name: table, element };
+      if (baseTable && baseTable !== table) {
+        payload.base_table = baseTable;
+      }
       if (mandatory !== undefined) {
         payload.mandatory = String(mandatory);
         payload.mandatory_override = "true";

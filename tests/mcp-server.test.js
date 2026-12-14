@@ -384,6 +384,16 @@ test("MCP blocks unknown sys_id (OOB shield bypass) and rejects invalid table/sy
       });
       assert.equal(badSysIdRes.isError, true);
       assert.ok(badSysIdRes.content[0].text.includes("Invalid sys_id"));
+
+      const ovDryRun = await client.callTool({
+        name: "upsert_dictionary_override",
+        arguments: { table: "incident", element: "priority", default_value: "2", dry_run: true },
+      });
+      assert.notEqual(ovDryRun.isError, true);
+      const ovParsed = JSON.parse(ovDryRun.content[0].text);
+      assert.equal(ovParsed.payload_preview.base_table, "task");
+      assert.equal(ovParsed.payload_preview.default_value, "2");
+      assert.equal(ovParsed.payload_preview.default_value_override, "true");
     } finally {
       await client.close();
       await server.close();
