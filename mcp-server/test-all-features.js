@@ -119,21 +119,18 @@ async function runAllFeatureTests() {
       assert.ok(data.active_update_set);
     });
 
-    await check("upsert_dictionary_override dry_run passes for inherited task field & blocks native field", async () => {
-      const okRes = await client.callTool({
+    await check("upsert_dictionary_override blocks net-new POST (base_table read-only) & native field", async () => {
+      const netNewBlocked = await client.callTool({
         name: "upsert_dictionary_override",
         arguments: {
           table: "incident",
-          element: "priority",
-          default_value: "2",
+          element: "short_description",
+          mandatory: true,
           dry_run: true,
         },
       });
-      assert.notEqual(okRes.isError, true);
-      const okData = parseJson(okRes);
-      assert.equal(okData.status, "dry_run_passed");
-      assert.equal(okData.payload_preview.base_table, "task");
-      assert.equal(okData.payload_preview.default_value_override, "true");
+      assert.equal(netNewBlocked.isError, true);
+      assert.ok(parseText(netNewBlocked).includes("base_table"));
 
       const badRes = await client.callTool({
         name: "upsert_dictionary_override",

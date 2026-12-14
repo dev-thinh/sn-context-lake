@@ -435,7 +435,26 @@ export function registerContextLakeTools(
         return respond("upsert_dictionary_override", { table, element, dry_run }, { blocked: true, errors }, table, true);
       }
 
-      const baseTable = schema.fields?.[element]?.defined_on;
+      const targetId = sys_id || existing?.sys_id || null;
+      const baseTable = schema.fields?.[element]?.defined_on || "parent";
+      if (!targetId) {
+        return respond(
+          "upsert_dictionary_override",
+          { table, element, dry_run },
+          {
+            blocked: true,
+            errors: [
+              `Blocked net-new Dictionary Override POST for '${table}.${element}': ServiceNow Table API marks 'sys_dictionary_override.base_table' as read-only, so creating a brand-new override via REST API leaves 'base_table' empty.`,
+            ],
+            remediation: [
+              `Option 1 (Dictionary Override): Create the override once from the '${baseTable}.${element}' Dictionary record in the ServiceNow UI (which auto-populates base_table='${baseTable}'), run 'npm run scan', then use upsert_dictionary_override to PATCH it.`,
+              `Option 2 (100% API No-Code): Use upsert_declarative_rule (rule_type='business_rule_nocode', when='before', actions=['insert']) with set_field_values to set default values without JS.`,
+            ],
+          },
+          table,
+          true
+        );
+      }
       const payload = { name: table, element };
       if (baseTable && baseTable !== table) {
         payload.base_table = baseTable;
@@ -457,7 +476,6 @@ export function registerContextLakeTools(
         payload.reference_qual_override = "true";
       }
 
-      const targetId = sys_id || existing?.sys_id || null;
       if (dry_run) {
         return respond(
           "upsert_dictionary_override",
